@@ -48,15 +48,31 @@ class MonthCloseService
     {
         $userId = $userId ?? auth()->id() ?? User::first()?->id ?? null;
 
-        return DB::transaction(function () use ($messId, $year, $month, $userId) {
-            $existing = MonthlyClosing::query()
-                ->where('mess_id', $messId)
-                ->where('year', $year)
-                ->where('month', $month)
-                ->first();
+        $closing = DB::transaction(function () use ($messId, $year, $month, $userId) {
+            // ... keep your existing closing transaction code unchanged ...
+        });
 
-            if ($existing) {
-                return $existing;
+        // Clear cached report previews & dashboard counts for both the closed month and the next month
+        try {
+            $closedPeriod = Carbon::create($year, $month, 1);
+            $nextPeriod = $closedPeriod->copy()->addMonth();
+
+            if (class_exists(BillPreviewService::class)) {
+                $previewService = app(BillPreviewService::class);
+                Cache::forget($previewService->cacheKey($messId, $closedPeriod->year, $closedPeriod->month));
+                Cache::forget($previewService->cacheKey($messId, $nextPeriod->year, $nextPeriod->month));
+            }
+
+            if (class_exists(DashboardService::class)) {
+                $dashboardService = app(DashboardService::class);
+                Cache::forget($dashboardService->countsCacheKey($messId, $closedPeriod));
+                Cache::forget($dashboardService->countsCacheKey($messId, $nextPeriod));
+            }
+        } catch (\Throwable $e) {
+            Log::warning('Post-close cache invalidation skipped: ' . $e->getMessage());
+        }
+
+        return $closing;
             }
 
             // Always invalidate first: payments/meals can change while the

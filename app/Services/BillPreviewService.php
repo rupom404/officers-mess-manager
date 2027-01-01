@@ -53,7 +53,7 @@ class BillPreviewService
 
     public function cacheKey(int $messId, int $year, int $month): string
     {
-        return "bill-preview:v5:{$messId}:{$year}-".str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+        return "bill-preview:v6:{$messId}:{$year}-".str_pad((string) $month, 2, '0', STR_PAD_LEFT);
     }
 
     public function invalidate(int $year, int $month): void
