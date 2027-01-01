@@ -345,3 +345,64 @@ Route::get('/admin/clean-mess', function () {
 Route::delete('/mess/guest-meals/{guestMeal}', [\App\Http\Controllers\Mess\GuestMealController::class, 'destroy'])
     ->middleware(['auth'])
     ->name('mess.guest-meals.destroy');
+
+    // TEMPORARY: Inspect and reset a Former member's live advance_balances row (delete after use)
+Route::get('/admin/check-firoj', function () {
+    if (! auth()->check()) {
+        return redirect('/login');
+    }
+
+    $member = \App\Models\Member::withoutGlobalScopes()
+        ->whereRaw('LOWER(name) LIKE ?', ['%firoj%'])
+        ->first();
+
+    if (! $member) {
+        return '<h3>Member matching "Firoj" not found.</h3>';
+    }
+
+    $balance = \Illuminate\Support\Facades\DB::table('advance_balances')
+        ->where('member_id', $member->id)
+        ->first();
+
+    $adjustments = \Illuminate\Support\Facades\Schema::hasTable('balance_adjustments')
+        ? \Illuminate\Support\Facades\DB::table('balance_adjustments')
+            ->where('member_id', $member->id)
+            ->orderByDesc('id')
+            ->limit(10)
+            ->get()
+        : collect();
+
+    $html = '<h2>Member: ' . e($member->name) . ' (ID: ' . (int) $member->id . ')</h2>';
+    $html .= '<p><b>Status:</b> ' . e($member->status instanceof \BackedEnum ? $member->status->value : (string) $member->status) . '</p>';
+    $html .= '<h3>Live advance_balances row</h3><pre>' . e(json_encode($balance, JSON_PRETTY_PRINT)) . '</pre>';
+    $html .= '<h3>Recent balance_adjustments (latest 10)</h3><pre>' . e(json_encode($adjustments, JSON_PRETTY_PRINT)) . '</pre>';
+    $html .= '<form method="POST" action="/admin/reset-firoj" onsubmit="return confirm(\'Reset Firoj live balance to 0.00?\');">';
+    $html .= csrf_field();
+    $html .= '<button type="submit" style="padding:10px 16px;background:#dc2626;color:#fff;border:none;border-radius:6px;cursor:pointer;">Reset Firoj Live Balance to 0.00</button>';
+    $html .= '</form>';
+
+    return $html;
+});
+
+Route::post('/admin/reset-firoj', function () {
+    if (! auth()->check()) {
+        return redirect('/login');
+    }
+
+    $member = \App\Models\Member::withoutGlobalScopes()
+        ->whereRaw('LOWER(name) LIKE ?', ['%firoj%'])
+        ->firstOrFail();
+
+    $update = ['balance' => 0, 'due_balance' => 0];
+    if (\Illuminate\Support\Facades\Schema::hasColumn('advance_balances', 'updated_at')) {
+        $update['updated_at'] = now();
+    }
+
+    \Illuminate\Support\Facades\DB::table('advance_balances')
+        ->where('member_id', $member->id)
+        ->update($update);
+
+    \Illuminate\Support\Facades\Cache::flush();
+
+    return '<h2>Done</h2>Firoj\'s live balance is now 0.00 and cache is flushed. <a href="/mess/reports/monthly?year=2027&month=1">Open January 2027 Report</a><br><br><i>Remember to delete these temporary routes from routes/web.php afterward.</i>';
+});

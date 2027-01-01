@@ -53,7 +53,7 @@ class BillPreviewService
 
     public function cacheKey(int $messId, int $year, int $month): string
     {
-        return "bill-preview:v6:{$messId}:{$year}-".str_pad((string) $month, 2, '0', STR_PAD_LEFT);
+        return "bill-preview:v7:{$messId}:{$year}-".str_pad((string) $month, 2, '0', STR_PAD_LEFT);
     }
 
     public function invalidate(int $year, int $month): void
@@ -194,7 +194,7 @@ class BillPreviewService
             $hasMeals = $meals > 0.001;
             $hasPayments = ($billPayments > 0.001) || ($advancePayments > 0.001);
             $hasBill = $bill > 0.001;
-            $hasBalance = (abs($broughtForward) > 0.01) || ($due > 0.01) || ($advanceApplied > 0.01) || (abs($advanceBalance - $dueBalance) > 0.01);
+            $hasOpenBalance = ($due > 0.01) || (abs($advanceBalance - $dueBalance) > 0.01);
 
             $wasActiveInMonth = false;
             if ($member->leaving_date) {
@@ -207,7 +207,7 @@ class BillPreviewService
                     && (! $joiningDate || $joiningDate->startOfDay()->lte($end));
             }
 
-            if (! $isActive && ! $hasMeals && ! $hasPayments && ! $hasBill && ! $hasBalance && ! $wasActiveInMonth) {
+            if (! $isActive && ! $hasMeals && ! $hasPayments && ! $hasBill && ! $hasOpenBalance) {
                 continue;
             }
 
